@@ -9,7 +9,7 @@
 <link rel="icon" href="images/icon.png">
 <link rel="apple-touch-icon" href="images/icon.png">
 <meta name="apple-mobile-web-app-title" content="MR 연습실">
-<link rel="stylesheet" href="src/style.css?v=4">
+<link rel="stylesheet" href="src/style.css?v=5">
 </head>
 <body>
 <main id="login" hidden>
@@ -87,6 +87,20 @@
           <ul id="secs"></ul>
         </div>
         </div>
+        <div class="panel" id="met">
+          <div class="qh"><h3>메트로놈</h3><span id="dots" aria-hidden="true"></span><button id="metOn" class="toggle" aria-pressed="false">꺼짐</button></div>
+          <div id="metBody" hidden>
+            <button id="tap">노래를 들으며 박자에 맞춰 누르기</button>
+            <p class="note" id="tapN">첫 박(강박)부터 8번 이상 누르면 빠르기와 첫 박이 자동으로 맞춰집니다.</p>
+            <div class="opts">
+              <div><label for="bpm">빠르기 (BPM)</label><div class="step"><button id="bpmD" aria-label="빠르기 1 줄이기">−</button><input type="number" id="bpm" min="30" max="300" step="0.1" inputmode="decimal"><button id="bpmU" aria-label="빠르기 1 늘리기">+</button></div></div>
+              <label>박자<select id="beats"><option value="2">2박자</option><option value="3">3박자</option><option value="4">4박자</option><option value="5">5박자</option><option value="6">6박자</option><option value="7">7박자</option></select></label>
+              <div><label>박 위치 미세 조정</label><div class="step two"><button id="offD">앞으로</button><button id="offU">뒤로</button></div></div>
+              <label>메트로놈 소리<input type="range" id="mvol" min="0" max="100"></label>
+            </div>
+            <button id="one" class="wide">지금 위치를 첫 박으로</button>
+          </div>
+        </div>
         <div class="panel" id="qBox"><div class="qh"><h3 id="qName"></h3><span id="qN"></span></div><ul id="queue" class="list"></ul></div>
         <button id="del" hidden>이 파일 삭제</button>
       </div>
@@ -95,6 +109,6 @@
 </div>
 <div id="mini" hidden><button id="miniT"></button><button id="miniP" class="primary">재생</button></div>
 <audio id="audio" preload="auto" playsinline></audio>
-<script src="src/app.js?v=4"></script>
+<script src="src/app.js?v=5"></script>
 </body>
 </html>

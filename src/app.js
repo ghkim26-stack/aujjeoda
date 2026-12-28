@@ -5,7 +5,7 @@ var songs=[], cur=null, mem={}, db=null, url=null, loadNo=0;
 var playing=false, timer=null, lastT=0, zoom=false, drag=null, view=[0,1], wake=null;
 var MIN=0.3, mrs=[], stored=[], key=null, manifest=null, ready=false;
 var dir='', lists=[], queue={name:'전체 곡',ids:null}, sel=new Set(), tab='all', openPl=null, nextUp=null, primed=false;
-var prefs={mode:'list',gap:0};try{Object.assign(prefs,JSON.parse(localStorage.getItem('loop-prefs')||'{}'))}catch(e){}
+var prefs={mode:'list',gap:0,mvol:70};try{Object.assign(prefs,JSON.parse(localStorage.getItem('loop-prefs')||'{}'))}catch(e){}
 if(['sec','one','list'].indexOf(prefs.mode)<0)prefs.mode='list';
 function savePrefs(){try{localStorage.setItem('loop-prefs',JSON.stringify(prefs))}catch(e){}}
 var enc=new TextEncoder(), dec=new TextDecoder();
@@ -234,13 +234,13 @@ function prime(){
 async function openSong(s,play,stay){
   if(!stay){document.body.classList.add('open');scrollTo(0,0)}
   if(s===cur&&ready){renderFrom();renderList();if(play){seek(beginAt());start()}return}
-  pause();if(play&&!stay)prime();
+  pause();if(play&&!stay){prime();if(s.met&&s.met.on)metInit()}
   var no=++loadNo;cur=s;zoom=false;ready=false;lastT=beginAt();ui();say('');
   $('del').hidden=!!s.shared;$('zoom').setAttribute('aria-pressed','false');
   $('empty').hidden=true;$('player').hidden=false;$('title').textContent=$('miniT').textContent=s.title;
   $('mini').hidden=false;document.body.classList.add('has');
   $('rate').value=String(s.rate);if(!$('rate').value)$('rate').value='1';
-  resetDel();renderFrom();renderList();renderSecs();renderAB();
+  resetDel();metStop();taps=[];tapNote();renderMet();renderFrom();renderList();renderSecs();renderAB();
   var blob;
   try{blob=nextUp&&nextUp.id===s.id?nextUp.blob:await fetchSong(s,function(p){if(no===loadNo)$('play').textContent='받는 중 '+p+'%'})}catch(e){}
   if(no!==loadNo)return;
@@ -274,15 +274,15 @@ async function makePeaks(blob){
 }
 
 /* ---------- 재생과 반복 ---------- */
-function applyRate(){au.preservesPitch=au.webkitPreservesPitch=true;au.defaultPlaybackRate=au.playbackRate=cur.rate}
-function seek(t){lastT=clamp(t,0,cur.dur);try{au.currentTime=lastT}catch(e){}draw()}
+function applyRate(){metStop();au.preservesPitch=au.webkitPreservesPitch=true;au.defaultPlaybackRate=au.playbackRate=cur.rate}
+function seek(t){metStop();lastT=clamp(t,0,cur.dur);try{au.currentTime=lastT}catch(e){}draw()}
 function start(){
-  if(!cur||!ready)return;clearTimeout(timer);timer=null;playing=true;ui();
+  if(!cur||!ready)return;clearTimeout(timer);timer=null;playing=true;ui();if(cur.met&&cur.met.on)metInit();
   if(au.ended||au.currentTime>=cur.dur-.05)seek(beginAt());
   var p=au.play();if(p)p.catch(function(e){if(e&&e.name==='AbortError')return;pause();say('재생을 시작하지 못했습니다. 재생 버튼을 다시 눌러 주세요.')});
   lock();
 }
-function pause(){clearTimeout(timer);timer=null;playing=false;au.pause();ui();if(wake){wake.release().catch(function(){});wake=null}}
+function pause(){clearTimeout(timer);timer=null;playing=false;metStop();au.pause();ui();if(wake){wake.release().catch(function(){});wake=null}}
 function ui(){$('play').disabled=$('miniP').disabled=!ready;$('play').textContent=!ready?'불러오는 중':playing?'멈춤':'재생';$('miniP').textContent=playing?'멈춤':'재생'}
 /* 끝에 닿았을 때: 구간 처음 / 곡 처음 / 다음 곡 */
 function wrap(){
@@ -299,7 +299,7 @@ function tick(){
   if(prefs.mode==='sec'&&lastT<cur.b&&t>=cur.b-.015){wrap();return}
   lastT=t;
 }
-function frame(){tick();if(playing)draw();requestAnimationFrame(frame)}
+function frame(){tick();if(playing)draw();if(cur)drawMet();requestAnimationFrame(frame)}
 setInterval(tick,40);
 au.onended=function(){if(playing&&ready&&!timer)wrap()};
 au.onpause=function(){if(playing&&!timer&&!au.ended)setTimeout(function(){if(playing&&!timer&&au.paused&&!au.ended)pause()},200)};
@@ -352,17 +352,89 @@ $('rate').onchange=function(){cur.rate=+this.value;applyRate();save(cur)};
 $('gap').onchange=function(){prefs.gap=+this.value;savePrefs()};
 $('back').onclick=function(){document.body.classList.remove('open')};
 
+/* ---------- 메트로놈 (노래 위치에 맞춰 울림) ---------- */
+var ac=null,gain=null,ticks=[],anchor=null,nextK=null,taps=[];
+function met(){return cur.met||(cur.met={on:false,bpm:120,beats:4,off:0})}
+function metInit(){
+  if(!ac){
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+    var C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    ac=new C();gain=ac.createGain();gain.connect(ac.destination);setVol();
+  }
+  if(ac.state!=='running')ac.resume().catch(function(){});
+}
+function setVol(){if(gain){var v=prefs.mvol/100;gain.gain.value=v*v*1.6}}
+function metStop(){
+  if(ac)ticks.forEach(function(x){if(x.at>ac.currentTime)try{x.o.stop(0)}catch(e){}});
+  ticks=[];anchor=null;nextK=null;
+}
+function click(at,strong){
+  var o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=strong?1760:1100;
+  g.gain.setValueAtTime(strong?.55:.32,at);g.gain.exponentialRampToValueAtTime(.001,at+.05);
+  o.connect(g);g.connect(gain);o.start(at);o.stop(at+.06);ticks.push({o:o,at:at});
+}
+function metTick(){
+  if(!cur||!cur.met||!cur.met.on||!ac||ac.state!=='running'||!playing||!ready||timer||au.paused||au.seeking||au.readyState<3){if(anchor!==null)metStop();return}
+  var m=cur.met,now=ac.currentTime,t=au.currentTime,r=au.playbackRate,per=60/m.bpm,lat=Math.min(.3,ac.outputLatency||ac.baseLatency||0);
+  /* anchor = 노래 0초에 해당하는 오디오 시계. 흔들림은 부드럽게, 이동은 즉시 반영 */
+  var a=now-t/r;
+  if(anchor===null||Math.abs(a-anchor)>.06){metStop();anchor=a;nextK=Math.ceil((t-.03-m.off)/per)}
+  else anchor+=(a-anchor)*.08;
+  var end=t+((document.hidden?1.3:.13)+lat)*r,lim=prefs.mode==='sec'&&t<cur.b?cur.b-.02:cur.dur;
+  for(var n=0;n<40;n++){
+    var b=m.off+nextK*per;if(b>end||b>=lim)break;
+    if(b>=0)click(Math.max(now,anchor+b/r-lat),((nextK%m.beats)+m.beats)%m.beats===0);
+    nextK++;
+  }
+  if(ticks.length>60)ticks=ticks.filter(function(x){return x.at>now-.2});
+}
+setInterval(metTick,25);
+function renderMet(){
+  var m=met();$('metOn').textContent=m.on?'켜짐':'꺼짐';$('metOn').setAttribute('aria-pressed',String(m.on));$('metBody').hidden=!m.on;
+  $('bpm').value=m.bpm;$('beats').value=String(m.beats);$('mvol').value=prefs.mvol;
+  var d=$('dots');d.textContent='';if(m.on)for(var i=0;i<m.beats;i++)d.append(el('i'));
+}
+function drawMet(){
+  var d=$('dots').children;if(!d.length)return;var m=cur.met,k=-1;
+  if(playing&&!timer&&!au.paused){k=Math.floor((au.currentTime-m.off)*m.bpm/60+.001);k=((k%m.beats)+m.beats)%m.beats}
+  for(var i=0;i<d.length;i++)d[i].className=i===k?'on':'';
+}
+function metSet(o){Object.assign(met(),o);metStop();renderMet();save(cur)}
+function setBpm(v){if(!isFinite(v)||v<=0){renderMet();return}metSet({bpm:Math.round(clamp(v,30,300)*10)/10})}
+$('metOn').onclick=function(){metInit();metSet({on:!met().on});taps=[];tapNote()};
+$('bpm').onchange=function(){setBpm(+this.value)};
+$('bpmD').onclick=function(){setBpm(met().bpm-1)};
+$('bpmU').onclick=function(){setBpm(met().bpm+1)};
+$('beats').onchange=function(){metSet({beats:+this.value})};
+$('offD').onclick=function(){metSet({off:met().off-.02})};
+$('offU').onclick=function(){metSet({off:met().off+.02})};
+$('one').onclick=function(){metSet({off:au.currentTime})};
+$('mvol').oninput=function(){prefs.mvol=+this.value;setVol();savePrefs()};
+function tapNote(t){$('tapN').textContent=t||'첫 박(강박)부터 8번 이상 누르면 빠르기와 첫 박이 자동으로 맞춰집니다.'}
+function tapNow(){
+  metInit();if(!playing||timer){tapNote('노래를 재생한 다음, 들리는 박자에 맞춰 눌러 주세요.');taps=[];return}
+  var t=au.currentTime,l=taps[taps.length-1];if(taps.length&&(t<=l||t-l>2.5))taps=[];
+  taps.push(t);var n=taps.length;if(n<4){tapNote(n+'번 눌렀습니다. 계속 눌러 주세요.');return}
+  var mx=(n-1)/2,my=taps.reduce(function(p,x){return p+x},0)/n,u=0,v=0;
+  taps.forEach(function(x,i){u+=(i-mx)*(x-my);v+=(i-mx)*(i-mx)});
+  var bpm=60/(u/v),q=Math.round(bpm);if(n<16||Math.abs(bpm-q)<.25)bpm=q;
+  bpm=clamp(Math.round(bpm*10)/10,30,300);metSet({bpm:bpm,off:my-mx*60/bpm});
+  tapNote(n<8?n+'번 눌렀습니다. 더 누를수록 정확해집니다.':bpm+' BPM으로 맞췄습니다. 더 눌러도 됩니다.');
+}
+$('tap').addEventListener('pointerdown',function(e){if(e.button===0)tapNow()});
+$('tap').addEventListener('click',function(e){if(e.detail===0)tapNow()});
+
 /* ---------- 저장한 구간 ---------- */
 $('secForm').onsubmit=function(e){
   e.preventDefault();var n=$('secName').value.trim()||'구간 '+(cur.secs.length+1);
-  cur.secs.push({n:n,a:cur.a,b:cur.b});$('secName').value='';$('secName').blur();renderSecs();save(cur);
+  cur.secs.push({n:n,a:cur.a,b:cur.b,m:met().on?Object.assign({},met()):null});$('secName').value='';$('secName').blur();renderSecs();save(cur);
 };
 function renderSecs(){
   var ul=$('secs');ul.textContent='';var s=cur;
   s.secs.forEach(function(x,i){
     var li=document.createElement('li'),g=document.createElement('button'),sm=document.createElement('small'),d=document.createElement('button');
-    g.className='go';g.textContent=x.n;sm.textContent=fmt(x.a)+' ~ '+fmt(x.b);g.append(sm);
-    g.onclick=function(){region(x.a,x.b);seek(x.a);save(s);start()};
+    g.className='go';g.textContent=x.n;sm.textContent=fmt(x.a)+' ~ '+fmt(x.b)+(x.m?' · '+x.m.bpm+' BPM':'');g.append(sm);
+    g.onclick=function(){if(x.m){metInit();s.met=Object.assign({},x.m);metStop();renderMet()}region(x.a,x.b);seek(x.a);save(s);start()};
     d.textContent='삭제';d.setAttribute('aria-label',x.n+' 구간 삭제');
     d.onclick=function(){if(d.dataset.sure){s.secs.splice(i,1);renderSecs();save(s)}else{d.dataset.sure=1;d.textContent='정말 삭제';setTimeout(function(){delete d.dataset.sure;d.textContent='삭제'},3000)}};
     li.append(g,d);ul.append(li);

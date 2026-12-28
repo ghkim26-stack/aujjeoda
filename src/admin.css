@@ -78,3 +78,6 @@ input[type=checkbox]{width:18px;height:18px;flex:none;margin:0;accent-color:var(
 }
 
 .pwc{margin:0 0 8px;text-align:right}
+
+/* 브라우저가 열쇠를 비밀번호로 저장했다가 다른 칸에 채우지 않도록 일반 칸을 가려서 씀 */
+.mask{-webkit-text-security:disc}

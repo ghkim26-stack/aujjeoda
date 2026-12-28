@@ -289,6 +289,7 @@ function summary(){
 function step(t,pct){$('sum').textContent=t;$('prog').value=pct}
 $('go').onclick=async function(){
   if(busy)return;say('');
+  if((!key||rekey)&&/[^\x20-\x7e]/.test($('newPw').value)){say('비밀번호에 한글은 쓸 수 없습니다. 영문 자판으로 바꿔 영문, 숫자, 기호만 입력해 주세요.');$('newPw').focus();return}
   if((!key||rekey)&&$('newPw').value.trim().length<8){say('비밀번호를 8자 이상 입력해 주세요.');$('newPw').focus();return}
   busy=true;renaming=null;$('prog').hidden=false;render();
   try{

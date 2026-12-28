@@ -9,7 +9,7 @@
 <link rel="icon" href="images/icon.png">
 <link rel="apple-touch-icon" href="images/icon.png">
 <meta name="apple-mobile-web-app-title" content="MR 연습실">
-<link rel="stylesheet" href="src/style.css?v=9">
+<link rel="stylesheet" href="src/style.css?v=10">
 </head>
 <body>
 <main id="login" hidden>
@@ -41,10 +41,6 @@
           <input type="text" id="plName" maxlength="40" placeholder="새 재생목록 이름" aria-label="새 재생목록 이름">
           <div class="row"><button class="primary" style="flex:1">재생목록에 담기</button><button type="button" id="selX">선택 해제</button></div>
         </form>
-        <details><summary>내 기기에 있는 파일도 추가하기</summary>
-          <label class="add primary">노래 파일 추가<input id="file" type="file" multiple accept="audio/*,.mp3,.m4a,.wav,.aac,.flac"></label>
-          <p class="note">직접 추가한 파일은 이 기기에만 저장되고 다른 단원에게는 보이지 않습니다.</p>
-        </details>
       </div>
       <div id="plPane" hidden>
         <ul id="pls" class="list"></ul>
@@ -105,13 +101,12 @@
           </div>
         </div>
         <div class="panel" id="qBox"><div class="qh"><h3 id="qName"></h3><span id="qN"></span></div><ul id="queue" class="list"></ul></div>
-        <button id="del" hidden>이 파일 삭제</button>
       </div>
     </section>
   </div>
 </div>
 <div id="mini" hidden><button id="miniT"></button><button id="miniP" class="primary">재생</button></div>
 <audio id="audio" preload="auto" playsinline></audio>
-<script src="src/app.js?v=9"></script>
+<script src="src/app.js?v=10"></script>
 </body>
 </html>

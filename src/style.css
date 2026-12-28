@@ -117,3 +117,10 @@ select,input[type=text]{border-radius:12px}
 #back{border-color:transparent;background:#f4f2ee}
 summary{text-decoration:none}
 @media (min-width:820px){.cols{gap:56px}}
+
+/* 재생 중인 목록 */
+#qBox{border-top:1px solid var(--line);padding-top:18px}
+.qh{display:flex;justify-content:space-between;align-items:baseline}.qh h3{margin:0;overflow-wrap:anywhere}.qh span{color:var(--soft);font-size:.875rem;flex:none}
+#queue{max-height:295px;overflow-y:auto;margin-top:6px;overscroll-behavior:contain}
+.list .n{width:1.8em;flex:none;color:var(--soft);font-size:.875rem;font-variant-numeric:tabular-nums}
+.list [aria-current=true] .n{color:var(--pen)}

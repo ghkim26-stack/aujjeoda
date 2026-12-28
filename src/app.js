@@ -5,8 +5,8 @@ var songs=[], cur=null, mem={}, db=null, url=null, loadNo=0;
 var playing=false, timer=null, lastT=0, zoom=false, drag=null, view=[0,1], wake=null;
 var MIN=0.3, mrs=[], stored=[], key=null, manifest=null, ready=false;
 var lists=[], queue={name:'전체 곡',ids:null}, sel=new Set(), tab='all', openPl=null, nextUp=null, primed=false;
-var prefs={mode:'sec',gap:0};try{Object.assign(prefs,JSON.parse(localStorage.getItem('loop-prefs')||'{}'))}catch(e){}
-if(['sec','one','list'].indexOf(prefs.mode)<0)prefs.mode='sec';
+var prefs={mode:'list',gap:0};try{Object.assign(prefs,JSON.parse(localStorage.getItem('loop-prefs')||'{}'))}catch(e){}
+if(['sec','one','list'].indexOf(prefs.mode)<0)prefs.mode='list';
 function savePrefs(){try{localStorage.setItem('loop-prefs',JSON.stringify(prefs))}catch(e){}}
 var enc=new TextEncoder(), dec=new TextDecoder();
 
@@ -100,7 +100,16 @@ function renderList(){
       li.append(songBtn(s,openPl),u,x);ul.append(li);
     });
   }
-  renderBar();
+  renderBar();renderQueue();
+}
+function renderQueue(){
+  if(!cur)return;var a=resolve(queue.ids),ul=$('queue'),on=null;ul.textContent='';
+  $('qName').textContent=queue.name;$('qN').textContent=a.length+'곡';
+  a.forEach(function(s,i){
+    var li=el('li'),b=songBtn(s,queue);b.prepend(el('span','n',s===cur?'▶':String(i+1)));
+    if(s===cur)on=li;li.append(b);ul.append(li);
+  });
+  if(on)ul.scrollTop=on.offsetTop-ul.offsetTop-59;
 }
 function renderBar(){
   $('bar').hidden=!sel.size;$('selN').textContent=sel.size+'곡 선택';

@@ -125,11 +125,19 @@ summary{text-decoration:none}
 .list .n{width:1.8em;flex:none;color:var(--soft);font-size:.875rem;font-variant-numeric:tabular-nums}
 .list [aria-current=true] .n{color:var(--pen)}
 
-/* 폴더 */
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.chips:empty{display:none}
-.chips button{min-height:40px;font-size:.9rem}
-.chips [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700}
+/* 폴더 탐색 */
+#find{width:100%;min-height:46px;margin-top:14px;border:1px solid var(--line);border-radius:23px;padding:0 18px;font:inherit;font-size:1rem;background:#fff;color:var(--ink)}
+#dirs{margin-top:12px;background:#faf9f6;border:1px solid var(--line);border-radius:14px;padding:6px}
+#dirs button{width:100%;display:flex;gap:12px;align-items:center;text-align:left;min-height:46px;border:0;border-radius:10px;background:none;padding:6px 12px}
+#dirs svg{width:22px;height:22px;flex:none;fill:#d9a51f}
+#dirs .t{flex:1;min-width:0;overflow-wrap:anywhere}#dirs .n{color:var(--soft);font-size:.875rem}
+#dirs [aria-current=true]{background:#efe6cd;font-weight:700}
+#dh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0 0}
+#dh b{overflow-wrap:anywhere}#dh button{min-height:36px;font-size:.85rem;flex:none}
+#all{margin-top:4px}
 .list .hd{padding:20px 0 6px;font-weight:700;font-size:.95rem;border-top:0!important;overflow-wrap:anywhere}
+.list .none{padding:28px 0;color:var(--soft);justify-content:center}
+@media (min-width:820px){.cols{grid-template-columns:400px 1fr}}
 
 /* 메트로놈 */
 #met{border-top:1px solid var(--line);padding-top:18px}

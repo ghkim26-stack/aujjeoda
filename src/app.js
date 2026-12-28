@@ -4,7 +4,7 @@ var $=function(i){return document.getElementById(i)}, au=$('audio'), cv=$('wave'
 var songs=[], cur=null, mem={}, db=null, url=null, loadNo=0;
 var playing=false, timer=null, lastT=0, zoom=false, drag=null, view=[0,1], wake=null;
 var MIN=0.3, mrs=[], stored=[], key=null, manifest=null, ready=false;
-var dir='', lists=[], queue={name:'전체 곡',ids:null}, sel=new Set(), tab='all', openPl=null, nextUp=null, primed=false;
+var dir='', dirList=[], lists=[], queue={name:'전체 곡',ids:null}, sel=new Set(), tab='all', openPl=null, nextUp=null, primed=false;
 var prefs={mode:'list',gap:0,mvol:70};try{Object.assign(prefs,JSON.parse(localStorage.getItem('loop-prefs')||'{}'))}catch(e){}
 if(['sec','one','list'].indexOf(prefs.mode)<0)prefs.mode='list';
 function savePrefs(){try{localStorage.setItem('loop-prefs',JSON.stringify(prefs))}catch(e){}}
@@ -63,10 +63,16 @@ function probe(blob){return new Promise(function(ok,no){
 /* ---------- 곡 목록과 재생목록 ---------- */
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function allSongs(){return mrs.concat(songs)}
+function dirOf(s){return s.shared?s.dir||'분류 없음':'내 파일'}
 function groups(){
-  var o=[];
-  allSongs().forEach(function(s){var n=s.shared?s.dir||'분류 없음':'내 파일',g=o.find(function(x){return x.name===n});if(!g)o.push(g={name:n,songs:[]});g.songs.push(s)});
+  var o=dirList.map(function(n){return {name:n,songs:[]}});
+  allSongs().forEach(function(s){var n=dirOf(s),g=o.find(function(x){return x.name===n});if(!g)o.push(g={name:n,songs:[]});g.songs.push(s)});
   return o;
+}
+function query(){return $('find').value.trim().normalize('NFC').toLowerCase()}
+function shown(){
+  var q=query();
+  return allSongs().filter(function(s){return q?q.split(/\s+/).every(function(w){return s.title.normalize('NFC').toLowerCase().indexOf(w)>=0}):!dir||dirOf(s)===dir});
 }
 function byId(id){return allSongs().find(function(s){return s.id===id})}
 function resolve(ids){return ids?ids.map(byId).filter(Boolean):allSongs()}
@@ -82,21 +88,25 @@ function renderList(){
   [].forEach.call($('tabs').children,function(b){b.setAttribute('aria-pressed',String(b.dataset.t===tab))});
   $('allPane').hidden=tab!=='all';$('plPane').hidden=tab!=='pl';
   var ul=$('all');ul.textContent='';
-  var gs=groups(),many=gs.length>1;
-  if(!gs.some(function(g){return g.name===dir}))dir='';
-  var ch=$('dirs');ch.textContent='';
-  if(many)[{name:'',label:'전체'}].concat(gs).forEach(function(g){
-    var b=el('button','',g.label||g.name);b.setAttribute('aria-pressed',String(g.name===dir));b.onclick=function(){dir=g.name;renderList()};ch.append(b);
+  var gs=groups(),q0=query();
+  if(dir&&!gs.some(function(g){return g.name===dir}))dir='';
+  var ds=$('dirs');ds.textContent='';
+  [{name:'',songs:allSongs()}].concat(gs).forEach(function(g){
+    var li=el('li'),b=el('button'),v=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS('http://www.w3.org/2000/svg','use');
+    u.setAttribute('href','#i-dir');v.setAttribute('aria-hidden','true');v.append(u);
+    b.append(v,el('span','t',g.name||'전체 곡'),el('span','n',g.songs.length));b.setAttribute('aria-current',String(!q0&&g.name===dir));
+    b.onclick=function(){dir=g.name;$('find').value='';renderList()};li.append(b);ds.append(li);
   });
-  gs.forEach(function(g){
-   if(dir&&g.name!==dir)return;
-   if(many&&!dir)ul.append(el('li','hd',g.name));
-   var q=dir?{name:g.name,ids:g.songs.map(function(s){return s.id})}:{name:'전체 곡',ids:null};
-   g.songs.forEach(function(s){
+  var show=shown(),heads=!dir&&!q0&&gs.filter(function(g){return g.songs.length}).length>1,prev=null;
+  $('dn').textContent=(q0?'찾은 곡':dir||'전체 곡')+' '+show.length;
+  $('ckAll').hidden=!show.length;$('ckAll').textContent=show.length&&show.every(function(s){return sel.has(s.id)})?'선택 해제':'모두 선택';
+  if(!show.length)ul.append(el('li','none',q0?'맞는 곡이 없습니다.':'이 폴더에는 아직 곡이 없습니다.'));
+  var q=q0?{name:'찾은 곡',ids:show.map(function(s){return s.id})}:dir?{name:dir,ids:show.map(function(s){return s.id})}:{name:'전체 곡',ids:null};
+  show.forEach(function(s){
+    if(heads&&dirOf(s)!==prev){prev=dirOf(s);ul.append(el('li','hd',prev))}
     var li=el('li'),l=el('label','ck'),c=el('input');c.type='checkbox';c.checked=sel.has(s.id);c.setAttribute('aria-label',s.title+' 선택');
-    c.onchange=function(){c.checked?sel.add(s.id):sel.delete(s.id);renderBar()};
+    c.onchange=function(){c.checked?sel.add(s.id):sel.delete(s.id);renderBar();$('ckAll').textContent=show.every(function(x){return sel.has(x.id)})?'선택 해제':'모두 선택'};
     l.append(c);li.append(l,songBtn(s,q));ul.append(li);
-   });
   });
   ul=$('pls');ul.textContent='';
   if(!openPl)lists.forEach(function(p){
@@ -139,6 +149,8 @@ function playList(p){
 }
 [].forEach.call($('tabs').children,function(b){b.onclick=function(){tab=b.dataset.t;openPl=null;resetPlDel();renderList()}});
 $('target').onchange=function(){$('plName').hidden=!!this.value};
+$('find').oninput=function(){renderList()};
+$('ckAll').onclick=function(){var a=shown(),all=a.every(function(s){return sel.has(s.id)});a.forEach(function(s){all?sel.delete(s.id):sel.add(s.id)});renderList()};
 $('selX').onclick=function(){sel.clear();renderList()};
 $('bar').onsubmit=function(e){
   e.preventDefault();var id=$('target').value,p=lists.find(function(x){return x.id===id});
@@ -167,7 +179,7 @@ function put(id,v){return db?tx(['files'],'readwrite',function(t){t.objectStore(
 function drop(id){return db?tx(['files'],'readwrite',function(t){t.objectStore('files').delete(id)}).catch(function(){}):Promise.resolve()}
 async function unlock(k){
   var man=JSON.parse(dec.decode(await unseal(k,unb64(manifest.data),'manifest'))),list=man.songs;
-  key=k;
+  key=k;dirList=man.dirs||[];
   mrs=list.map(function(m,i){
     var id='r-'+m.f,s=stored.find(function(x){return x.id===id})||{id:id,shared:true,f:m.f,dur:m.dur,type:m.type,a:0,b:m.dur,rate:1,gap:0,secs:[],peaks:null};
     s.title=m.title;s.order=i;s.dir=m.dir||'';save(s);return s;
@@ -202,19 +214,20 @@ $('pwForm').onsubmit=async function(e){
   $('pwGo').disabled=false;$('pwGo').textContent='로그인';
 };
 $('logout').onclick=async function(){
-  closeSong();sel.clear();key=null;nextUp=null;var old=mrs;mrs=[];
+  closeSong();sel.clear();$('find').value='';dir='';dirList=[];key=null;nextUp=null;var old=mrs;mrs=[];
   await drop('__key');for(var i=0;i<old.length;i++)await drop(old[i].id);
   if(manifest)showLogin();else location.reload();
 };
-async function getShared(s,prog){
+async function getShared(s,prog,again){
   var aad='song:'+s.f,c=null;
   try{c=db&&await getFile(s.id)}catch(e){}
   if(c)try{return new Blob([await unseal(key,new Uint8Array(c),aad)],{type:s.type})}catch(e){}
-  var r=await fetch('songs/'+s.f+'.bin');if(!r.ok)throw new Error('http');
+  var r=await fetch('songs/'+s.f+'.bin',{cache:again?'reload':'default'});if(!r.ok)throw new Error('http');
   var total=+r.headers.get('content-length')||0,rd=r.body.getReader(),parts=[],n=0;
   for(;;){var x=await rd.read();if(x.done)break;parts.push(x.value);n+=x.value.length;if(total)prog(Math.min(99,Math.round(n/total*100)))}
   var u=new Uint8Array(n),o=0;parts.forEach(function(p){u.set(p,o);o+=p.length});
-  var plain=await unseal(key,u,aad);put(s.id,u.buffer).catch(function(){});
+  var plain;try{plain=await unseal(key,u,aad)}catch(e){if(again)throw e;return getShared(s,prog,true)}
+  put(s.id,u.buffer).catch(function(){});
   return new Blob([plain],{type:s.type});
 }
 function closeSong(){

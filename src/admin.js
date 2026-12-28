@@ -99,6 +99,23 @@ $('fresh').onclick=function(){
   if(!b.dataset.sure){b.dataset.sure=1;b.textContent='올려 둔 곡을 모두 지우고 새로 올려야 합니다. 계속하려면 한 번 더 누르세요';ft=setTimeout(function(){delete b.dataset.sure;b.textContent='비밀번호를 바꾸거나 잊어버렸습니다'},6000);return}
   clearTimeout(ft);say('');reset=true;$('s2old').hidden=true;showNew();
 };
+/* ---------- 비밀번호 변경: 기존 곡을 풀어 새 비밀번호로 다시 암호화 ---------- */
+var rekey=false,rk=null;
+function setRekey(on){
+  rekey=on;if(!on){rk=null;items.forEach(function(s){delete s.sha})}
+  $('s2new').hidden=!on;$('rkN').hidden=!on;$('rkB').hidden=on;$('pwT').textContent=on?'새 단원 비밀번호':'단원 비밀번호 정하기';
+  $('newPw').value='';$('newPw').oninput();render();if(on)$('newPw').focus();
+}
+$('rkB').onclick=function(){say('');setRekey(true)};
+$('rkX').onclick=function(){if(!busy){say('');setRekey(false)}};
+async function original(s){
+  var aad='song:'+s.f,p='songs/'+s.f+'.bin';
+  try{var r=await fetch(p,{cache:'reload'});if(r.ok)return await unseal(key,new Uint8Array(await r.arrayBuffer()),aad)}catch(e){}
+  var head=(await gh('GET','/git/ref/heads/'+branch)).object.sha,base=(await gh('GET','/git/commits/'+head)).tree.sha;
+  var f=(await gh('GET','/git/trees/'+base+'?recursive=1')).tree.find(function(x){return x.path===p});
+  if(!f)throw fail("'"+s.title+"' 파일을 찾지 못했습니다. 이 곡을 삭제하고 다시 추가해 주세요.");
+  return unseal(key,unb64((await gh('GET','/git/blobs/'+f.sha)).content),aad);
+}
 function showNew(){key=salt=null;items=[];if(!dirs.length)dirs=DEF.slice();cur=dirs[0];before=snap();$('s2new').hidden=$('s3').hidden=$('bar').hidden=false;$('newPw').focus();render()}
 $('newPw').oninput=function(){$('len').textContent=this.value.trim().length+'자 입력됨';$('weak').hidden=!/^[\d\s\-.]+$/.test(this.value)};
 
@@ -120,13 +137,14 @@ $('dirForm').onsubmit=function(e){
   e.preventDefault();if(busy)return;var n=$('dirName').value.trim().normalize('NFC');if(!n)return;say('');
   if(n!==editing&&dirs.indexOf(n)>=0){say('같은 이름의 폴더가 이미 있습니다.');return}
   if(editing){dirs[dirs.indexOf(editing)]=n;items.forEach(function(s){if(s.dir===editing)s.dir=n})}else dirs.push(n);
-  cur=n;$('dirForm').hidden=true;render();
+  go(n);
 };
+$('dirNew').onclick=function(){showDir(null)};
 $('dirRen').onclick=function(){showDir(cur)};
 $('dirDel').onclick=function(){
   say('');if(live().some(function(s){return s.dir===cur})){say('곡이 들어 있는 폴더는 지울 수 없습니다. 곡을 먼저 다른 폴더로 옮기거나 삭제해 주세요.');return}
   if(dirs.length<2){say('폴더는 하나 이상 있어야 합니다.');return}
-  var i=dirs.indexOf(cur),to=dirs[i?i-1:1];items.forEach(function(s){if(s.dir===cur)s.dir=to});dirs.splice(i,1);cur=to;render();
+  var i=dirs.indexOf(cur),to=dirs[i?i-1:1];items.forEach(function(s){if(s.dir===cur)s.dir=to});dirs.splice(i,1);go(to);
 };
 var TYPES={mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',flac:'audio/flac'};
 function probe(blob){return new Promise(function(ok,no){
@@ -134,9 +152,10 @@ function probe(blob){return new Promise(function(ok,no){
   function end(){clearTimeout(t);URL.revokeObjectURL(u)}
   a.preload='metadata';a.onloadedmetadata=function(){var d=a.duration;end();isFinite(d)&&d>0?ok(d):no()};a.onerror=function(){end();no()};a.src=u;
 })}
-$('file').onchange=async function(){
-  var fs=[].slice.call(this.files).sort(function(x,y){return x.name.normalize('NFC').localeCompare(y.name.normalize('NFC'),'ko',{numeric:true})});
-  this.value='';say('');var bad=[],big=[],into=cur;
+$('file').onchange=function(){var f=[].slice.call(this.files);this.value='';addFiles(f,cur)};
+async function addFiles(fs,into){
+  if(busy)return;say('');var bad=[],big=[];
+  fs.sort(function(x,y){return byName(x.name,y.name)});
   for(var f of fs){
     if(f.size>MAX){big.push(f.name);continue}
     var type=f.type||TYPES[(f.name.split('.').pop()||'').toLowerCase()]||'';
@@ -144,42 +163,124 @@ $('file').onchange=async function(){
     catch(e){bad.push(f.name)}
   }
   say([big.length?'24MB가 넘어 넣지 못했습니다: '+big.join(', ')+'. mp3로 바꿔 주세요.':'',bad.length?'재생할 수 없는 파일입니다: '+bad.join(', '):''].join(' ').trim());
-};
-function render(){
-  var ch=$('dirs');ch.textContent='';
-  dirs.forEach(function(d){
-    var b=document.createElement('button');b.type='button';b.textContent=d+' '+live().filter(function(s){return s.dir===d}).length;
-    b.setAttribute('aria-pressed',String(d===cur));b.disabled=busy;b.onclick=function(){cur=d;$('dirForm').hidden=true;render()};ch.append(b);
-  });
-  var pl=document.createElement('button');pl.type='button';pl.className='plus';pl.textContent='+ 새 폴더';pl.disabled=busy;pl.onclick=function(){showDir(null)};ch.append(pl);
-  $('cur').textContent=cur;$('addT').textContent="'"+cur+"'에 곡 추가";$('dirRen').disabled=$('dirDel').disabled=$('dirOk').disabled=busy;
-  var ul=$('list'),view=items.filter(function(s){return s.dir===cur});ul.textContent='';
-  if(!view.length){var em=document.createElement('li');em.className='empty';em.textContent='이 폴더에는 아직 곡이 없습니다.';ul.append(em)}
-  view.forEach(function(s,i){
-    var li=document.createElement('li'),n=document.createElement('input'),t=document.createElement('input'),x=document.createElement('button');
-    if(s.del)li.className='del';
-    n.type='number';n.min=1;n.max=view.length;n.value=i+1;n.setAttribute('aria-label',s.title+' 순서');n.disabled=t.disabled=busy||!!s.del;
-    n.onchange=function(){var to=Math.min(view.length,Math.max(1,Math.round(+n.value)||i+1))-1,at=items.indexOf(view[to]);items.splice(items.indexOf(s),1);items.splice(at,0,s);render()};
-    t.type='text';t.maxLength=80;t.value=s.title;t.setAttribute('aria-label',(i+1)+'번 곡 제목');t.oninput=function(){s.title=t.value;summary()};
-    x.type='button';x.disabled=busy;x.textContent=s.del?'되돌리기':'삭제';x.setAttribute('aria-label',s.title+' '+x.textContent);
-    x.onclick=function(){if(s.file)items.splice(items.indexOf(s),1);else s.del=!s.del;render()};
-    li.append(n,t);if(s.file){var w=document.createElement('span');w.className='new';w.textContent='새 곡';li.append(w)}
-    li.append(x);
-    if(dirs.length>1&&!s.del){
-      var mv=document.createElement('select');mv.disabled=busy;mv.setAttribute('aria-label',s.title+' 폴더');
-      dirs.forEach(function(d){mv.append(new Option(d===s.dir?'폴더: '+d:d+'(으)로 옮기기',d,false,d===s.dir))});
-      mv.onchange=function(){s.dir=mv.value;items.splice(items.indexOf(s),1);items.push(s);render()};li.append(mv);
-    }
-    ul.append(li);
-  });
-  $('file').disabled=busy;$('newPw').disabled=busy||!!key;summary();
 }
-function changed(){return snap()!==before||reset}
+function byName(a,b){return a.normalize('NFC').localeCompare(b.normalize('NFC'),'ko',{numeric:true})}
+
+/* ---------- 파일 탐색기 ---------- */
+var sel=new Set(),last=null,renaming=null,dragging=null,query='';
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function icon(n){var S='http://www.w3.org/2000/svg',v=document.createElementNS(S,'svg'),u=document.createElementNS(S,'use');v.setAttribute('class','ic');v.setAttribute('aria-hidden','true');u.setAttribute('href','#i-'+n);v.append(u);return v}
+function time(d){d=Math.round(d);return Math.floor(d/60)+':'+String(d%60).padStart(2,'0')}
+function view(){return items.filter(function(s){return query?s.title.normalize('NFC').toLowerCase().indexOf(query)>=0:s.dir===cur})}
+function picked(){return view().filter(function(s){return sel.has(s)&&!s.del})}
+function go(d){cur=d;sel.clear();last=renaming=null;query='';$('find').value='';$('dirForm').hidden=true;render()}
+function moveDir(list,d){
+  list=list.filter(function(s){return s.dir!==d});if(!list.length)return;
+  items=items.filter(function(s){return list.indexOf(s)<0});list.forEach(function(s){s.dir=d;items.push(s)});sel.clear();render();
+}
+/* 같은 폴더 안에서 ref 앞(또는 뒤)으로 옮김 */
+function place(list,ref,after){
+  if(list.indexOf(ref)>=0)return;
+  items=items.filter(function(s){return list.indexOf(s)<0});
+  Array.prototype.splice.apply(items,[items.indexOf(ref)+(after?1:0),0].concat(list));render();
+}
+function shift(d){
+  var v=view(),p=picked();if(!p.length||query)return;
+  var i=d<0?v.indexOf(p[0])-1:v.indexOf(p[p.length-1])+1;
+  i=Math.max(0,Math.min(v.length-1,i));if(p.indexOf(v[i])<0)place(p,v[i],d>0);
+}
+function remove(){
+  picked().forEach(function(s){if(s.file)items.splice(items.indexOf(s),1);else s.del=true});sel.clear();render();
+}
+function rename(s){if(busy||!s||s.del)return;renaming=s;render();var i=$('list').querySelector('input[type=text]');if(i){i.focus();i.select()}}
+function endRename(s,v,ok){if(renaming!==s)return;renaming=null;v=v.trim();if(ok&&v)s.title=v;render();$('list').focus({preventScroll:true})}
+function pick(s,e){
+  var v=view(),touch=e.pointerType==='touch';
+  if(e.shiftKey&&last&&v.indexOf(last)>=0){var a=v.indexOf(last),b=v.indexOf(s);v.slice(Math.min(a,b),Math.max(a,b)+1).forEach(function(x){if(!x.del)sel.add(x)});paint();return}
+  if(e.ctrlKey||e.metaKey||touch){sel.has(s)?sel.delete(s):sel.add(s)}else{sel.clear();sel.add(s)}
+  last=s;paint();
+}
+/* 선택 표시만 갱신 (다시 그리면 더블클릭이 끊김) */
+function paint(){
+  [].forEach.call($('list').children,function(li){if(!li.song)return;var on=sel.has(li.song);li.classList.toggle('sel',on);var c=li.querySelector('input[type=checkbox]');if(c)c.checked=on});
+  var p=picked(),n=p.length,all=view().filter(function(s){return !s.del});
+  $('selN').textContent=n?n+'곡 선택':'모두 선택';$('allCk').checked=n>0&&n===all.length;$('allCk').indeterminate=n>0&&n<all.length;$('allCk').disabled=busy||!all.length;
+  $('bRen').disabled=busy||n!==1;$('bDel').disabled=$('bMove').disabled=busy||!n;$('bUp').disabled=$('bDown').disabled=busy||!n||!!query;$('bSort').disabled=busy||all.length<2||!!query;
+}
+function render(){
+  Array.from(sel).forEach(function(s){if(items.indexOf(s)<0||s.del)sel.delete(s)});
+  var ul=$('dirs');ul.textContent='';
+  dirs.forEach(function(d){
+    var li=el('li'),b=el('button');b.type='button';b.append(icon('dir'),el('span','',d),el('span','n',String(live().filter(function(s){return s.dir===d}).length)));
+    b.setAttribute('aria-current',String(d===cur&&!query));b.disabled=busy;b.onclick=function(){go(d)};
+    b.ondragover=function(e){if(busy)return;e.preventDefault();e.stopPropagation();b.classList.add('over')};
+    b.ondragleave=function(){b.classList.remove('over')};
+    b.ondrop=function(e){e.preventDefault();e.stopPropagation();b.classList.remove('over');$('files').classList.remove('over');if(busy)return;if(dragging)moveDir(dragging,d);else addFiles([].slice.call(e.dataTransfer.files),d)};
+    li.append(b);ul.append(li);
+  });
+  var v=view();
+  $('cur').textContent=query?'찾은 곡':cur;$('count').textContent=v.filter(function(s){return !s.del}).length+'곡'+(query?'':' (전체 '+live().length+'곡)');
+  $('dirRen').hidden=$('dirDel').hidden=!!query;$('dirRen').disabled=$('dirDel').disabled=$('dirOk').disabled=$('dirNew').disabled=busy;
+  var mv=$('bMove');mv.textContent='';mv.append(new Option('폴더로 이동',''));dirs.forEach(function(d){if(query||d!==cur)mv.append(new Option(d,d))});
+  ul=$('list');ul.textContent='';
+  if(!v.length)ul.append(el('li','empty',query?'제목이 맞는 곡이 없습니다.':'이 폴더는 비어 있습니다. 곡 추가를 누르거나 MR 파일을 여기로 끌어다 놓으세요.'));
+  v.forEach(function(s){ul.append(row(s))});
+  $('file').disabled=busy;$('newPw').disabled=busy||!!rk||(!!key&&!rekey);$('rkB').disabled=$('rkX').disabled=busy;$('rkB').hidden=rekey||!key;paint();summary();
+}
+function row(s){
+  var li=el('li',s.del?'del':'');li.song=s;
+  if(s.del){
+    var u=el('button','','되돌리기');u.type='button';u.disabled=busy;u.setAttribute('aria-label',s.title+' 되돌리기');u.onclick=function(){s.del=false;render()};
+    li.append(icon('song'),el('span','t',s.title),el('span','d','삭제 예정'),u);return li;
+  }
+  var c=el('input');c.type='checkbox';c.disabled=busy;c.setAttribute('aria-label',s.title+' 선택');
+  c.onclick=function(e){e.stopPropagation()};c.onchange=function(){c.checked?sel.add(s):sel.delete(s);last=s;paint()};
+  li.append(c,icon('song'));
+  if(renaming===s){
+    var t=el('input');t.type='text';t.maxLength=80;t.value=s.title;t.setAttribute('aria-label','곡 제목');
+    t.onclick=t.ondblclick=function(e){e.stopPropagation()};
+    t.onkeydown=function(e){e.stopPropagation();if(e.isComposing)return;if(e.key==='Enter')endRename(s,t.value,true);else if(e.key==='Escape')endRename(s,'',false)};
+    t.onblur=function(){endRename(s,t.value,true)};li.append(t);return li;
+  }
+  li.append(el('span','t',s.title));if(query)li.append(el('span','w',s.dir));if(s.file)li.append(el('span','new','새 곡'));li.append(el('span','d',time(s.dur)));
+  if(busy)return li;
+  li.onclick=function(e){pick(s,e)};li.ondblclick=function(){rename(s)};
+  li.draggable=true;
+  li.ondragstart=function(e){if(!sel.has(s)){sel.clear();sel.add(s);last=s;paint()}dragging=picked();e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',s.title);setTimeout(function(){[].forEach.call($('list').children,function(x){if(x.song&&sel.has(x.song))x.classList.add('drag')})})};
+  li.ondragend=function(){dragging=null;[].forEach.call($('list').children,function(x){x.classList.remove('drag','before','after')})};
+  li.ondragover=function(e){if(!dragging||query||dragging.indexOf(s)>=0)return;e.preventDefault();var q=li.getBoundingClientRect(),a=e.clientY>q.top+q.height/2;li.classList.toggle('after',a);li.classList.toggle('before',!a)};
+  li.ondragleave=function(){li.classList.remove('before','after')};
+  li.ondrop=function(e){if(!dragging||query)return;e.preventDefault();e.stopPropagation();var a=li.classList.contains('after');place(dragging,s,a)};
+  return li;
+}
+$('bRen').onclick=function(){rename(picked()[0])};
+$('bDel').onclick=remove;
+$('bUp').onclick=function(){shift(-1)};
+$('bDown').onclick=function(){shift(1)};
+$('bMove').onchange=function(){var d=this.value;if(d)moveDir(picked(),d)};
+$('bSort').onclick=function(){var v=view().slice().sort(function(a,b){return byName(a.title,b.title)});items=items.filter(function(s){return s.dir!==cur}).concat(v);render()};
+$('allCk').onchange=function(){sel.clear();if(this.checked)view().forEach(function(s){if(!s.del)sel.add(s)});paint()};
+$('find').oninput=function(){query=this.value.trim().normalize('NFC').toLowerCase();sel.clear();renaming=null;render()};
+$('list').onkeydown=function(e){
+  if(busy||e.target.type==='text')return;
+  if(e.key==='F2'){e.preventDefault();if(picked().length===1)rename(picked()[0])}
+  else if(e.key==='Delete'){e.preventDefault();remove()}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();view().forEach(function(s){if(!s.del)sel.add(s)});paint()}
+  else if(e.key==='Escape'){sel.clear();paint()}
+  else if(e.altKey&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();shift(e.key==='ArrowUp'?-1:1)}
+};
+function hasFiles(e){return !dragging&&e.dataTransfer&&[].indexOf.call(e.dataTransfer.types,'Files')>=0}
+$('files').ondragover=function(e){if(hasFiles(e)&&!busy){e.preventDefault();this.classList.add('over')}};
+$('files').ondragleave=function(e){if(!this.contains(e.relatedTarget))this.classList.remove('over')};
+$('files').ondrop=function(e){this.classList.remove('over');if(hasFiles(e)){e.preventDefault();addFiles([].slice.call(e.dataTransfer.files),cur)}};
+/* 빗나가게 놓아도 브라우저가 파일을 열어 화면을 떠나지 않게 함 */
+addEventListener('dragover',function(e){if(hasFiles(e))e.preventDefault()});
+addEventListener('drop',function(e){if(hasFiles(e))e.preventDefault()});
+function changed(){return snap()!==before||reset||rekey}
 function summary(){
-  var a=items.filter(function(s){return s.file}),d=items.length-live().length,p=[];
+  var a=items.filter(function(s){return s.file}),d=items.length-live().length,p=[];if(rekey)p.push('비밀번호 변경');
   if(a.length)p.push('추가 '+a.length+'곡 ('+Math.ceil(a.reduce(function(n,s){return n+s.file.size},0)/1048576)+'MB)');
   if(d)p.push('삭제 '+d+'곡');
-  $('count').textContent=live().filter(function(s){return s.dir===cur}).length+'곡 (전체 '+live().length+'곡)';
   if(!busy)$('sum').textContent=p.length?p.join(', '):changed()?'제목, 순서 또는 폴더가 바뀌었습니다':'바뀐 내용이 없습니다';
   $('go').disabled=busy||!changed()||(!manifest&&!live().length);
 }
@@ -188,17 +289,20 @@ function summary(){
 function step(t,pct){$('sum').textContent=t;$('prog').value=pct}
 $('go').onclick=async function(){
   if(busy)return;say('');
-  if(!key&&$('newPw').value.trim().length<8){say('비밀번호를 8자 이상 입력해 주세요.');$('newPw').focus();return}
-  busy=true;$('prog').hidden=false;render();
+  if((!key||rekey)&&$('newPw').value.trim().length<8){say('비밀번호를 8자 이상 입력해 주세요.');$('newPw').focus();return}
+  busy=true;renaming=null;$('prog').hidden=false;render();
   try{
     if(!key){salt=rnd(16);key=await derive($('newPw').value,salt,ITER);needSave=true;$('newPw').disabled=true}
-    var fresh=items.filter(function(s){return s.file}),i=0;
+    if(rekey&&!rk){
+      var sl=rnd(16);rk={salt:sl,key:await derive($('newPw').value,sl,ITER)};items.forEach(function(s){delete s.sha});needSave=true;$('newPw').disabled=true;
+    }
+    var useKey=rk?rk.key:key,useSalt=rk?rk.salt:salt,fresh=live().filter(function(s){return s.file||rk}),i=0;
     for(var s of fresh){
       i++;step('올리는 중 '+i+' / '+fresh.length+'곡. 창을 닫지 마세요.',Math.round((i-1)/fresh.length*94));
-      if(!s.sha)s.sha=(await gh('POST','/git/blobs',{content:b64(await seal(key,await s.file.arrayBuffer(),'song:'+s.f)),encoding:'base64'})).sha;
+      if(!s.sha)s.sha=(await gh('POST','/git/blobs',{content:b64(await seal(useKey,s.file?await s.file.arrayBuffer():await original(s),'song:'+s.f)),encoding:'base64'})).sha;
     }
     step('마무리하는 중',96);
-    var text=JSON.stringify({v:1,iter:manifest&&!reset?manifest.iter:ITER,salt:b64(salt),data:b64(await seal(key,enc.encode(snap()),'manifest'))});
+    var text=JSON.stringify({v:1,iter:manifest&&!reset&&!rk?manifest.iter:ITER,salt:b64(useSalt),data:b64(await seal(useKey,enc.encode(snap()),'manifest'))});
     var newSha=null;
     for(var tries=0;;tries++){
       var m=await readManifest();
@@ -212,8 +316,8 @@ $('go').onclick=async function(){
       try{await gh('PATCH','/git/refs/heads/'+branch,{sha:c.sha,force:false});break}
       catch(e){if(tries<2&&(e.status===422||e.status===409))continue;throw e}
     }
-    manifest=JSON.parse(text);reset=false;if(needSave){await keepToken($('newPw').value);needSave=false}
-    items=live();items.forEach(function(x){delete x.file;delete x.sha});before=snap();
+    manifest=JSON.parse(text);reset=false;key=useKey;salt=useSalt;if(needSave){await keepToken($('newPw').value);needSave=false;rekey=false;rk=null;$('rkN').hidden=true;$('pwT').textContent='단원 비밀번호 정하기';$('newPw').value='';$('s2new').hidden=true}
+    items=live();sel.clear();items.forEach(function(x){delete x.file;delete x.sha});before=snap();
     var chk=await readManifest();manifestSha=chk&&chk.sha;
     step('',100);say('저장했습니다. 연습실에 반영되기를 기다리는 중입니다. 보통 1~2분 걸립니다.',true);
     published(text);

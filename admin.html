@@ -49,8 +49,8 @@ code{overflow-wrap:anywhere}
 
   <section class="panel" id="make" hidden>
     <h2>1. 단원들과 쓸 비밀번호</h2>
-    <div class="row"><input type="text" id="newPw" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="새 비밀번호"><button id="copy">복사</button><button id="regen">다시 생성</button></div>
-    <p class="soft" style="margin:10px 0 0">자동으로 만든 비밀번호를 그대로 쓰는 것이 안전합니다. 잊어버리면 복구할 수 없으니 꼭 따로 적어 두세요.</p>
+    <div class="row"><input type="text" id="newPw" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="새 비밀번호" placeholder="사용할 비밀번호 입력 (16자 이상)"><button id="copy">복사</button></div>
+    <p class="soft" style="margin:10px 0 0"><span id="len">0자 입력됨</span>. 여기에 입력한 비밀번호로 단원들이 곡 목록을 엽니다. 잊어버리면 복구할 수 없으니 꼭 따로 적어 두세요.</p>
   </section>
 
   <section class="panel" id="step2" hidden>
@@ -97,13 +97,9 @@ async function seal(k,data,aad){
 }
 async function unseal(k,u,aad){return crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(0,12),additionalData:enc.encode(aad)},k,u.subarray(12))}
 
-function genPw(){
-  var A='abcdefghjkmnpqrstuvwxyz23456789',o='';
-  while(o.length<16){var x=rnd(1)[0];if(x<248)o+=A[x%31]}
-  return o.match(/.{4}/g).join('-');
-}
-function showNew(){key=null;salt=null;manifest=null;items=[];removed=[];$('open').hidden=true;$('make').hidden=false;$('step2').hidden=$('step3').hidden=false;$('newPw').value=genPw();render()}
-$('regen').onclick=function(){$('newPw').value=genPw()};
+function count(){$('len').textContent=$('newPw').value.trim().length+'자 입력됨'}
+$('newPw').oninput=count;
+function showNew(){key=null;salt=null;manifest=null;items=[];removed=[];$('open').hidden=true;$('make').hidden=false;$('step2').hidden=$('step3').hidden=false;$('newPw').value='';count();render()}
 $('copy').onclick=async function(){var b=this;try{await navigator.clipboard.writeText($('newPw').value)}catch(e){$('newPw').select();document.execCommand('copy')}b.textContent='복사됨';setTimeout(function(){b.textContent='복사'},1500)};
 $('fresh').onclick=function(){say('');showNew()};
 $('openForm').onsubmit=async function(e){
@@ -147,7 +143,7 @@ function render(){
 }
 $('go').onclick=async function(){
   say('');
-  if(!key||!manifest){var pw=$('newPw').value.trim();if(pw.length<16){say('비밀번호는 16자 이상이어야 합니다. "다시 생성"을 누르면 안전한 비밀번호가 만들어집니다.');return}}
+  if(!key||!manifest){var pw=$('newPw').value.trim();if(pw.length<16){say('비밀번호를 16자 이상 입력해 주세요.');$('newPw').focus();return}}
   busy=true;$('go').disabled=true;var out=[];
   try{
     if(!manifest){salt=rnd(16);key=await derive($('newPw').value,salt,ITER)}

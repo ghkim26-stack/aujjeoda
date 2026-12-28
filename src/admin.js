@@ -2,7 +2,7 @@
 'use strict';
 var DEF=['개인별 연습 MR','공연용 MR'],NONE='분류 없음';
 var $=function(i){return document.getElementById(i)},enc=new TextEncoder(),dec=new TextDecoder();
-var ITER=600000,MAX=24*1024*1024,OWNER='tooson9010-spec',REPO='aujjeoda',API='https://api.github.com/repos/'+OWNER+'/'+REPO;
+var ITER=2000000,MAX=24*1024*1024,OWNER='tooson9010-spec',REPO='aujjeoda',API='https://api.github.com/repos/'+OWNER+'/'+REPO;
 var token='',branch='main',manifest=null,manifestSha=null,salt=null,key=null,items=[],dirs=[],cur='',before='',busy=false,reset=false;
 
 function say(t,ok){$('msg').textContent=t;$('msg').className=ok?'msg ok':'msg';$('msg').hidden=!t}
@@ -43,30 +43,55 @@ async function readManifest(){
   try{return await gh('GET','/contents/songs/songs.json?ref='+encodeURIComponent(branch))}catch(e){if(e.status===404)return null;throw e}
 }
 
+/* ---------- 열쇠 기억하기: 단원 비밀번호로 암호화해 이 브라우저에만 둠 ---------- */
+var SK='mr-admin-key',remember=false;
+function saved(){try{return JSON.parse(localStorage.getItem(SK))}catch(e){return null}}
+function forget(){remember=false;try{localStorage.removeItem(SK)}catch(e){}}
+async function keepToken(pw){
+  if(!remember||!token)return;
+  try{var sl=rnd(16),k=await derive(pw,sl,ITER);localStorage.setItem(SK,JSON.stringify({salt:b64(sl),iter:ITER,data:b64(await seal(k,enc.encode(token),'token'))}))}
+  catch(e){remember=false;say('이 브라우저에 열쇠를 저장하지 못했습니다. 다음에는 다시 입력해야 합니다.')}
+}
+function showSaved(){$('s1').hidden=true;$('s2old').hidden=false;$('fresh').hidden=true;$('savedBox').hidden=false;$('oldPw').focus()}
+function showKey(){token='';$('s2old').hidden=true;$('savedBox').hidden=true;$('fresh').hidden=false;$('s1').hidden=false}
+$('forget').onclick=function(){forget();say('');showKey()};
+async function connect(){
+  if(!/^[\x21-\x7e]+$/.test(token))throw fail('열쇠에 쓸 수 없는 글자가 있습니다. 다시 복사해 붙여 넣어 주세요.');
+  branch=(await gh('GET','')).default_branch;
+  await gh('POST','/git/blobs',{content:'ok',encoding:'utf-8'});
+  var m=await readManifest();
+  if(m){manifest=JSON.parse(dec.decode(unb64(m.content)));manifestSha=m.sha}else{manifest=manifestSha=null}
+}
 $('s1').onsubmit=async function(e){
   e.preventDefault();token=$('tok').value.trim();if(!token)return;
   say('');$('tokGo').disabled=true;$('tokGo').textContent='확인 중';
   try{
-    if(!/^[\x21-\x7e]+$/.test(token))throw fail('열쇠에 쓸 수 없는 글자가 있습니다. 다시 복사해 붙여 넣어 주세요.');
-    branch=(await gh('GET','')).default_branch;
-    await gh('POST','/git/blobs',{content:'ok',encoding:'utf-8'});
-    var m=await readManifest();
-    if(m){manifest=JSON.parse(dec.decode(unb64(m.content)));manifestSha=m.sha;$('s2old').hidden=false;$('oldPw').focus()}
-    else showNew();
+    await connect();remember=$('keep').checked;
+    if(manifest){$('s2old').hidden=false;$('oldPw').focus()}else showNew();
     $('tok').value='';$('s1').hidden=true;
   }catch(x){token='';say(x.user||'확인하지 못했습니다. 다시 시도해 주세요.')}
   $('tokGo').disabled=false;$('tokGo').textContent='확인';
 };
 $('s2old').onsubmit=async function(e){
-  e.preventDefault();say('');$('oldGo').disabled=true;
+  e.preventDefault();var pw=$('oldPw').value,sv=saved();if(!pw.trim())return;
+  say('');$('oldGo').disabled=true;$('oldGo').textContent='확인 중';
   try{
-    var s=unb64(manifest.salt),k=await derive($('oldPw').value,s,manifest.iter);
+    if(!token){
+      var tk=dec.decode(await unseal(await derive(pw,unb64(sv.salt),sv.iter),unb64(sv.data),'token'));
+      token=tk;
+      try{await connect()}catch(x){token='';if(x.status===401){forget();showKey();throw fail('저장된 열쇠가 만료되었거나 삭제되었습니다. GitHub에서 새 열쇠를 발급해 넣어 주세요.')}throw x}
+      remember=true;$('savedBox').hidden=true;$('fresh').hidden=false;
+      if(!manifest){$('oldPw').value='';$('s2old').hidden=true;showNew();$('oldGo').disabled=false;$('oldGo').textContent='곡 목록 열기';return}
+      sv.used=true;
+    }
+    var s=unb64(manifest.salt),k=await derive(pw,s,manifest.iter);
     var man=JSON.parse(dec.decode(await unseal(k,unb64(manifest.data),'manifest')));
     items=man.songs;dirs=man.dirs||DEF.slice();
     items.forEach(function(x){if(!x.dir)x.dir=NONE;if(dirs.indexOf(x.dir)<0)dirs.push(x.dir)});cur=dirs[0];
+    if(!sv||!sv.used)await keepToken(pw);
     key=k;salt=s;before=snap();$('oldPw').value='';$('s2old').hidden=true;$('s3').hidden=$('bar').hidden=false;render();
-  }catch(x){say('비밀번호가 맞지 않습니다. 다시 입력해 주세요.')}
-  $('oldGo').disabled=false;
+  }catch(x){say(x.user||(sv&&sv.used?'단원 비밀번호가 다른 곳에서 바뀌었습니다. 새 비밀번호를 입력해 주세요.':'비밀번호가 맞지 않습니다. 다시 입력해 주세요.'))}
+  $('oldGo').disabled=false;$('oldGo').textContent='곡 목록 열기';
 };
 var ft;
 $('fresh').onclick=function(){
@@ -75,7 +100,7 @@ $('fresh').onclick=function(){
   clearTimeout(ft);say('');reset=true;$('s2old').hidden=true;showNew();
 };
 function showNew(){key=salt=null;items=[];if(!dirs.length)dirs=DEF.slice();cur=dirs[0];before=snap();$('s2new').hidden=$('s3').hidden=$('bar').hidden=false;$('newPw').focus();render()}
-$('newPw').oninput=function(){$('len').textContent=this.value.trim().length+'자 입력됨'};
+$('newPw').oninput=function(){$('len').textContent=this.value.trim().length+'자 입력됨';$('weak').hidden=!/^[\d\s\-.]+$/.test(this.value)};
 
 /* ---------- 곡 목록 ---------- */
 function live(){return items.filter(function(s){return !s.del})}
@@ -163,10 +188,10 @@ function summary(){
 function step(t,pct){$('sum').textContent=t;$('prog').value=pct}
 $('go').onclick=async function(){
   if(busy)return;say('');
-  if(!key&&$('newPw').value.trim().length<16){say('비밀번호를 16자 이상 입력해 주세요.');$('newPw').focus();return}
+  if(!key&&$('newPw').value.trim().length<8){say('비밀번호를 8자 이상 입력해 주세요.');$('newPw').focus();return}
   busy=true;$('prog').hidden=false;render();
   try{
-    if(!key){salt=rnd(16);key=await derive($('newPw').value,salt,ITER);$('newPw').disabled=true}
+    if(!key){salt=rnd(16);key=await derive($('newPw').value,salt,ITER);needSave=true;$('newPw').disabled=true}
     var fresh=items.filter(function(s){return s.file}),i=0;
     for(var s of fresh){
       i++;step('올리는 중 '+i+' / '+fresh.length+'곡. 창을 닫지 마세요.',Math.round((i-1)/fresh.length*94));
@@ -187,7 +212,7 @@ $('go').onclick=async function(){
       try{await gh('PATCH','/git/refs/heads/'+branch,{sha:c.sha,force:false});break}
       catch(e){if(tries<2&&(e.status===422||e.status===409))continue;throw e}
     }
-    manifest=JSON.parse(text);reset=false;
+    manifest=JSON.parse(text);reset=false;if(needSave){await keepToken($('newPw').value);needSave=false}
     items=live();items.forEach(function(x){delete x.file;delete x.sha});before=snap();
     var chk=await readManifest();manifestSha=chk&&chk.sha;
     step('',100);say('저장했습니다. 연습실에 반영되기를 기다리는 중입니다. 보통 1~2분 걸립니다.',true);
@@ -195,7 +220,7 @@ $('go').onclick=async function(){
   }catch(e){say(e.user||'올리지 못했습니다. 버튼을 다시 누르면 이어서 올립니다.')}
   busy=false;$('prog').hidden=true;render();
 };
-var pubNo=0;
+var needSave=false,pubNo=0;
 async function published(text){
   var no=++pubNo;
   for(var i=0;i<60;i++){
@@ -206,4 +231,5 @@ async function published(text){
 }
 addEventListener('beforeunload',function(e){if(busy||(!$('s3').hidden&&changed()&&items.length))e.preventDefault()});
 if(!window.crypto||!crypto.subtle){say('이 브라우저에서는 쓸 수 없습니다. 최신 크롬이나 사파리에서 https 주소로 열어 주세요.');$('s1').hidden=true}
+else if(saved())showSaved();
 })();

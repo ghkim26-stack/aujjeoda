@@ -9,7 +9,7 @@
 <link rel="icon" href="images/icon.png">
 <link rel="apple-touch-icon" href="images/icon.png">
 <meta name="apple-mobile-web-app-title" content="MR 연습실">
-<link rel="stylesheet" href="src/style.css?v=2">
+<link rel="stylesheet" href="src/style.css?v=4">
 </head>
 <body>
 <main id="login" hidden>
@@ -30,6 +30,7 @@
     <section id="listView" aria-label="곡과 재생목록">
       <div class="seg" id="tabs"><button data-t="all" aria-pressed="true">전체 곡</button><button data-t="pl" aria-pressed="false">재생목록</button></div>
       <div id="allPane">
+        <div id="dirs" class="chips" role="group" aria-label="폴더"></div>
         <ul id="all" class="list"></ul>
         <form class="bar" id="bar" hidden>
           <b id="selN"></b>
@@ -94,6 +95,6 @@
 </div>
 <div id="mini" hidden><button id="miniT"></button><button id="miniP" class="primary">재생</button></div>
 <audio id="audio" preload="auto" playsinline></audio>
-<script src="src/app.js?v=2"></script>
+<script src="src/app.js?v=4"></script>
 </body>
 </html>

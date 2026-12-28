@@ -1,0 +1,41 @@
+:root{color-scheme:light;--ink:#141414;--soft:#6b6863;--line:#e8e5df;--fill:#f4f2ee;--gold:#b67f00}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#fff;color:var(--ink);line-height:1.55;word-break:keep-all;font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 20px 60px}
+header{display:flex;align-items:center;gap:16px;margin-bottom:28px}header img{width:104px;height:auto}
+h1{font-size:1.15rem;margin:0}h2{font-size:1.15rem;margin:0 0 10px}
+form,section{margin-bottom:28px}
+label{display:block;font-size:.95rem;margin-bottom:6px}
+.soft{color:var(--soft);font-size:.875rem;margin:10px 0 0}
+input,button{font:inherit;color:inherit}
+input[type=text],input[type=password],input[type=number]{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 12px;font-size:1rem}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:22px;background:#fff;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+.primary{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700;width:100%;min-height:52px;border-radius:26px;margin-top:10px}
+.link{border:0;padding:0;color:var(--soft);text-decoration:underline;font-size:.875rem;margin-top:6px}
+.add{display:flex;align-items:center;justify-content:center;position:relative;min-height:52px;border-radius:26px;background:var(--fill);font-weight:700;margin:0;cursor:pointer}
+.add input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+button:focus-visible,input:focus-visible,.add:focus-within{outline:3px solid var(--gold);outline-offset:2px}
+.h{display:flex;justify-content:space-between;align-items:baseline}.h .soft{margin:0}
+ul{list-style:none;margin:14px 0 0;padding:0}
+li{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+li input[type=number]{width:58px;flex:none;text-align:center;padding:0 4px;-moz-appearance:textfield}
+li input::-webkit-inner-spin-button{display:none}
+li input[type=text]{flex:1;min-width:0}
+li button{flex:none;padding:0 12px;font-size:.9rem}
+li .new{flex:none;color:var(--gold);font-weight:700;font-size:.8rem}
+li.del input{text-decoration:line-through;color:var(--soft);background:var(--fill)}
+.msg{position:sticky;top:8px;z-index:2;background:#fff;border:1px solid #a3261b;color:#a3261b;border-radius:12px;padding:10px 14px;margin:0 0 18px}
+.msg.ok{border-color:var(--gold);color:var(--ink)}
+#bar{position:sticky;bottom:8px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.12)}
+progress{width:100%;margin-top:10px;accent-color:var(--gold)}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700}
+.chips .plus{border-style:dashed;color:var(--soft)}
+.line{display:flex;gap:8px;margin:12px 0 0}.line input{flex:1;min-width:0}.line button{flex:none}
+.sp{margin-top:26px}.sp h2{margin:0;overflow-wrap:anywhere}.sp .soft{flex:none}
+.acts{display:flex;gap:18px;margin:0 0 12px}.acts .link{min-height:36px}
+.empty{color:var(--soft);text-align:center;padding:24px 0;justify-content:center}
+li{flex-wrap:wrap}li input[type=text]{flex:1 1 160px}
+li select{font:inherit;font-size:.875rem;color:var(--soft);min-height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 8px;margin-left:66px;max-width:calc(100% - 66px)}

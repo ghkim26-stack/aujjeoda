@@ -124,3 +124,9 @@ summary{text-decoration:none}
 #queue{max-height:295px;overflow-y:auto;margin-top:6px;overscroll-behavior:contain}
 .list .n{width:1.8em;flex:none;color:var(--soft);font-size:.875rem;font-variant-numeric:tabular-nums}
 .list [aria-current=true] .n{color:var(--pen)}
+
+/* 폴더 */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.chips:empty{display:none}
+.chips button{min-height:40px;font-size:.9rem}
+.chips [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700}
+.list .hd{padding:20px 0 6px;font-weight:700;font-size:.95rem;border-top:0!important;overflow-wrap:anywhere}
